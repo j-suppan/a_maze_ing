@@ -35,6 +35,10 @@ INTERSECTION_CHARSET = {
     N | E | S | W: "┼",
 }
 
+
+type Coord = tuple[int, int]
+
+
 class Maze:
     def __init__(self, cfg: MazeConfig) -> None:
         random.seed(cfg.seed)
@@ -66,13 +70,14 @@ class Maze:
         while candidates:
             rejected = set()
             for x2, y2 in candidates:
+                r = random.random()
                 if x2 < 0 or x2 >= self.w or y2 < 0 or y2 >= self.h:
                     rejected.add((x2, y2))
                 if (x2, y2) in pattern:
                     rejected.add((x2, y2))
                 if (x2, y2) in visited and self.perfect:
                     rejected.add((x2, y2))
-                if (x2, y2) in visited and not self.perfect and random.random() <= 0.8:
+                if (x2, y2) in visited and not self.perfect and r <= 0.8:
                     rejected.add((x2, y2))
             candidates -= rejected
             if not candidates:
@@ -123,9 +128,9 @@ class Maze:
     def print_intersection(self, x: int, y: int) -> None:
         print(INTERSECTION_CHARSET[self.intersection(x, y)], end="")
 
-    def pathfind(self) -> list[tuple[int, int]]:
+    def pathfind(self) -> list[Coord]:
         queue = deque([self.entry])
-        parent = {self.entry: None}
+        parent: dict[Coord, Coord | None] = {self.entry: None}
 
         while queue:
             x, y = queue.popleft()
@@ -158,3 +163,4 @@ class Maze:
                             self.state[curr[1]][curr[0]] = State.Waypoint
                         curr = parent[curr]
                     return path[::-1]
+        return []
