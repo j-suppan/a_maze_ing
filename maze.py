@@ -3,15 +3,37 @@ from maze_config import MazeConfig
 from enum import Enum
 from collections import deque
 
-LOOP_CHANCE = 12
-
 
 class State(Enum):
     Empty = "   "
-    Start = " S "
-    End = " G "
-    Waypoint = " . "
+    Start = " ⚑ "
+    End = " ⚐ "
+    Waypoint = " • "
 
+
+N = 8
+E = 4
+S = 2
+W = 1
+
+INTERSECTION_CHARSET = {
+    0: " ",
+    N: "╵",
+    E: "╶",
+    S: "╷",
+    W: "╴",
+    N | E: "╰",
+    N | S: "│",
+    N | W: "╯",
+    E | S: "╭",
+    E | W: "─",
+    S | W: "╮",
+    N | E | S: "├",
+    N | E | W: "┴",
+    N | S | W: "┤",
+    E | S | W: "┬",
+    N | E | S | W: "┼",
+}
 
 class Maze:
     def __init__(self, cfg: MazeConfig) -> None:
@@ -34,62 +56,72 @@ class Maze:
             return
         visited.add((x, y))
 
-        while True:
-            candidates = []
-            for x2, y2 in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if (x2, y2) in pattern:
-                    continue
-                if (x2, y2) in visited:
-                    if self.perfect:
-                        continue
-                    if not self.perfect and random.randint(0, 100) > LOOP_CHANCE:
-                        continue
-                if x2 < 0 or x2 >= self.w or y2 < 0 or y2 >= self.h:
-                    continue
-                candidates.append((x2, y2))
+        candidates = {
+            (x + 1, y),
+            (x - 1, y),
+            (x, y + 1),
+            (x, y - 1),
+        }
 
+        while candidates:
+            rejected = set()
+            for x2, y2 in candidates:
+                if x2 < 0 or x2 >= self.w or y2 < 0 or y2 >= self.h:
+                    rejected.add((x2, y2))
+                if (x2, y2) in pattern:
+                    rejected.add((x2, y2))
+                if (x2, y2) in visited and self.perfect:
+                    rejected.add((x2, y2))
+                if (x2, y2) in visited and not self.perfect and random.random() <= 0.8:
+                    rejected.add((x2, y2))
+            candidates -= rejected
             if not candidates:
                 break
 
-            x2, y2 = random.choice(candidates)
-            dx, dy = x2 - x, y2 - y
-
-            # Gauche
-            if dx == -1:
-                self.cols[x][y] = False
-            # Droite
-            if dx == +1:
-                self.cols[x + 1][y] = False
-            # Bas
-            if dy == -1:
-                self.rows[y][x] = False
-            # Haut
-            if dy == +1:
-                self.rows[y + 1][x] = False
+            x2, y2 = random.choice(list(candidates))
+            self.break_wall(x, y, x2, y2)
             self.generate(x2, y2, pattern, visited)
 
-    def show_row(self, y: int) -> None:
-        s = "#".join("###" if x else "   " for x in self.rows[y])
-        print(f"#{s}#")
-
-    def show_column(self, y: int) -> None:
-        s1 = ["#" if self.cols[x][y] else " " for x in range(self.w + 1)]
-        s2 = self.state[y].copy()
-
-        while s1 or s2:
-            if s1:
-                print(s1[0], end="")
-                s1.pop(0)
-            if s2:
-                print(s2[0].value, end="")
-                s2.pop(0)
-        print()
+    def break_wall(self, x1: int, y1: int, x2: int, y2: int) -> None:
+        dx, dy = x2 - x1, y2 - y1
+        if dx == -1:
+            self.cols[x1][y1] = False
+        if dx == +1:
+            self.cols[x1 + 1][y1] = False
+        if dy == -1:
+            self.rows[y1][x1] = False
+        if dy == +1:
+            self.rows[y1 + 1][x1] = False
 
     def show(self) -> None:
         for y in range(self.h + 1):
-            self.show_row(y)
+            for x in range(self.w):
+                self.print_intersection(x, y)
+                print("───" if self.rows[y][x] else "   ", end="")
+            self.print_intersection(self.w, y)
+            print()
+
             if y < self.h:
-                self.show_column(y)
+                for x in range(self.w + 1):
+                    print("│" if self.cols[x][y] else " ", end="")
+                    if x < self.w:
+                        print(self.state[y][x].value, end="")
+            print()
+
+    def intersection(self, x: int, y: int) -> int:
+        mask = 0
+        if x > 0 and y <= self.h and self.rows[y][x - 1]:
+            mask |= W
+        if x < self.w and y <= self.h and self.rows[y][x]:
+            mask |= E
+        if y > 0 and x <= self.w and self.cols[x][y - 1]:
+            mask |= N
+        if y < self.h and x <= self.w and self.cols[x][y]:
+            mask |= S
+        return mask
+
+    def print_intersection(self, x: int, y: int) -> None:
+        print(INTERSECTION_CHARSET[self.intersection(x, y)], end="")
 
     def pathfind(self) -> list[tuple[int, int]]:
         queue = deque([self.entry])
@@ -125,4 +157,4 @@ class Maze:
                         if curr != self.entry:
                             self.state[curr[1]][curr[0]] = State.Waypoint
                         curr = parent[curr]
-                    return reversed(path)
+                    return path[::-1]
