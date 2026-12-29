@@ -1,0 +1,27 @@
+[project]
+name = "a-maze-ing"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "ntiako-git", email = "972nolhan@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "mlx",
+]
+
+[project.scripts]
+a-maze-ing = "a_maze_ing:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+mlx = { path = "mlx_CLXV/mlx-2.5-py3-none-any.whl" }
+
+[[tool.mypy.overrides]]
+module = "mlx"
+follow_imports = "silent"
+ignore_missing_imports = true

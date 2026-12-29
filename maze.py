@@ -4,6 +4,7 @@ from enum import Enum
 from collections import deque
 
 LOOP_CHANCE = 12
+type Coord = tuple[int, int]
 
 
 class State(Enum):
@@ -93,7 +94,7 @@ class Maze:
 
     def pathfind(self) -> list[tuple[int, int]]:
         queue = deque([self.entry])
-        parent = {self.entry: None}
+        parent: dict[Coord, Coord | None] = {self.entry: None}
 
         while queue:
             x, y = queue.popleft()
@@ -125,4 +126,5 @@ class Maze:
                         if curr != self.entry:
                             self.state[curr[1]][curr[0]] = State.Waypoint
                         curr = parent[curr]
-                    return reversed(path)
+                    return path[::-1]
+        return []
