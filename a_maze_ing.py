@@ -127,6 +127,7 @@ def main() -> None:
         maze = Maze(cfg)
         maze.pathfind()
         maze.show()
+        maze.output("output.txt")
 
         mlx = Mlx()
         mlx_ptr = mlx.mlx_init()

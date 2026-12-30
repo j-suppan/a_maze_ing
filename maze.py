@@ -2,7 +2,7 @@ import random
 from maze_config import MazeConfig
 from enum import Enum
 from collections import deque
-
+from typing import IO
 
 class State(Enum):
     Empty = "   "
@@ -35,6 +35,16 @@ INTERSECTION_CHARSET = {
     N | E | S | W: "┼",
 }
 
+OFFSET_TO_DIRECTION = {
+        (-1, 0): W,
+        (+1, 0): E,
+        (0, -1): N,
+        (0, +1): S,
+}
+
+DIRECTION_NAME = {
+    N: "N", E: "E", S: "S", W: "W"
+}
 
 type Coord = tuple[int, int]
 
@@ -102,6 +112,10 @@ class Maze:
 
     def wall_between(self, x1: int, y1: int, x2: int, y2: int) -> bool:
         dx, dy = x2 - x1, y2 - y1
+        if x1 < 0 or x1 >= self.w or x2 < 0 or x2 >= self.w:
+            return True
+        if y1 < 0 or y1 >= self.h or y2 < 0 or y2 >= self.h:
+            return True
         if dx == -1 and self.cols[x1][y1]:
             return True
         if dx == +1 and self.cols[x1 + 1][y1]:
@@ -142,6 +156,38 @@ class Maze:
     def print_intersection(self, x: int, y: int) -> None:
         print(INTERSECTION_CHARSET[self.intersection(x, y)], end="")
 
+    def output(self, pathname: str) -> None:
+        try:
+            with open(pathname, "w") as file:
+                for y in range(self.h):
+                    for x in range(self.w):
+                        mask = self.cell_mask(x, y)
+                        file.write(hex(mask)[2:].upper())
+                    file.write("\n")
+
+                file.write("\n")
+                file.write(f"{self.entry[0]},{self.entry[1]}\n")
+                file.write(f"{self.exit[0]},{self.exit[1]}\n")
+
+                path = self.pathfind_directions()
+                file.write("".join(path))
+                file.write("\n")
+
+        except OSError as err:
+            print(f"Cannot write to {pathname}: {err}")
+
+    def cell_mask(self, x: int, y: int) -> int:
+        mask = 0
+        if self.wall_between(x, y, x - 1, y):
+            mask |= W
+        if self.wall_between(x, y, x + 1, y):
+            mask |= E
+        if self.wall_between(x, y, x, y + 1):
+            mask |= S
+        if self.wall_between(x, y, x, y - 1):
+            mask |= N
+        return mask
+
     def pathfind(self) -> list[Coord]:
         queue = deque([self.entry])
         parent: dict[Coord, Coord | None] = {self.entry: None}
@@ -162,11 +208,21 @@ class Maze:
                 if (x2, y2) == self.exit:
                     path = []
                     goal = (x2, y2)
-                    curr = parent[goal]
+                    curr = goal
                     while curr is not None:
                         path.append(curr)
-                        if curr != self.entry:
+                        if curr != self.entry and curr != self.exit:
                             self.state[curr[1]][curr[0]] = State.Waypoint
                         curr = parent[curr]
                     return path[::-1]
         return []
+
+    def pathfind_directions(self) -> list[str]:
+        path = self.pathfind()
+        directions = []
+        while len(path) >= 2:
+            (x1, y1), (x2, y2) = path[0], path[1]
+            direction = OFFSET_TO_DIRECTION[(x2 - x1, y2 - y1)]
+            directions.append(DIRECTION_NAME[direction])
+            path = path[1:]
+        return directions
