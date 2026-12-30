@@ -209,7 +209,7 @@ class Maze:
                 if (x2, y2) == self.exit:
                     path = []
                     goal = (x2, y2)
-                    curr = goal
+                    curr: Coord | None = goal
                     while curr is not None:
                         path.append(curr)
                         if curr != self.entry and curr != self.exit:

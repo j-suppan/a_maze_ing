@@ -1,12 +1,13 @@
 import sys
 from typing import Any
-from maze import Maze, State
+from maze import Maze, State, N, E, S, W
 from maze_config import ConfigError, parse_config
 
 from mlx import Mlx
 
-ColorBGRA = tuple[int, int, int, int]
-Palette = dict[str, ColorBGRA]
+type ColorBGRA = tuple[int, int, int, int]
+type Palette = dict[str, ColorBGRA]
+type Rect = tuple[int, int, int, int]
 
 PALETTES: list[Palette] = [
     # Red
@@ -56,6 +57,25 @@ PALETTES: list[Palette] = [
     },
 ]
 
+WALL_TILES: dict[int, tuple[int, int]] = {
+    0:             (576, 128),
+    N:             (640, 0),
+    E:             (704, 128),
+    N | E:         (704, 0),
+    S:             (576, 192),
+    N | S:         (128, 192),
+    E | S:         (704, 192),
+    N | E | S:     (192, 192),
+    W:             (512, 64),
+    N | W:         (512, 0),
+    E | W:         (0, 64),
+    N | E | W:     (0, 0),
+    S | W:         (512, 192),
+    N | S | W:     (64, 192),
+    E | S | W:     (0, 128),
+    N | E | S | W: (0, 192),
+}
+
 
 class Renderer:
     def __init__(
@@ -95,6 +115,7 @@ class Renderer:
         self.bpp = bpp
         self.size_line = size_line
         self.step = bpp // 8
+        self.tileset = Sprite("sheet.xpm", self.mlx, self.mlx_instance)
 
         self.mlx.mlx_hook(self.window, 33, 0, self.close, None)
 
@@ -150,69 +171,20 @@ class Renderer:
         self,
         maze: Maze,
     ) -> None:
-        p = self.palette
-        cell = min(
-            (self.width - self.wall_t) // maze.w,
-            (self.height - self.wall_t) // maze.h,
+        unit = min(
+            self.width // maze.w,
+            self.height // maze.h,
         )
-        total_w = maze.w * cell + self.wall_t
-        total_h = maze.h * cell + self.wall_t
 
-        offset_x = (self.width - total_w) // 2
-        offset_y = (self.height - total_h) // 2
-
-        self.fill_rect(0, 0, self.width, self.height, p["bg"])
-
-        pattern = (maze.cells_42 if maze.cells_42 is not None
-                   else getattr(maze, "cells_42", set()))
-        for x, y in pattern:
-            if 0 <= x < maze.w and 0 <= y < maze.h:
-                self.fill_rect(
-                    offset_x + x * cell + self.wall_t,
-                    offset_y + y * cell + self.wall_t,
-                    cell - self.wall_t,
-                    cell - self.wall_t,
-                    p["logo_42"],
+        for y in range(maze.h):
+            for x in range(maze.w):
+                mask = maze.cell_mask(x, y)
+                tx, ty = WALL_TILES[mask]
+                self.tileset.draw(
+                        self,
+                        (tx, ty, 64, 64),
+                        (x * unit, y * unit, unit, unit)
                 )
-
-        state_colors = {
-            State.Start: p["start"],
-            State.End: p["end"],
-            State.Waypoint: p["path"],
-        }
-        for y in range(maze.h):
-            for x in range(maze.w):
-                color = state_colors.get(maze.state[y][x])
-                if color is not None:
-                    self.fill_rect(
-                        offset_x + x * cell + self.wall_t,
-                        offset_y + y * cell + self.wall_t,
-                        cell - self.wall_t,
-                        cell - self.wall_t,
-                        color,
-                    )
-
-        for y in range(maze.h + 1):
-            for x in range(maze.w):
-                if maze.rows[y][x]:
-                    self.fill_rect(
-                        offset_x + x * cell,
-                        offset_y + y * cell,
-                        cell + self.wall_t,
-                        self.wall_t,
-                        p["wall"],
-                    )
-
-        for y in range(maze.h):
-            for x in range(maze.w + 1):
-                if maze.cols[x][y]:
-                    self.fill_rect(
-                        offset_x + x * cell,
-                        offset_y + y * cell,
-                        self.wall_t,
-                        cell + self.wall_t,
-                        p["wall"],
-                    )
 
         self.mlx.mlx_put_image_to_window(
             self.mlx_instance,
@@ -224,6 +196,41 @@ class Renderer:
 
     def run(self) -> None:
         self.mlx.mlx_loop(self.mlx_instance)
+
+
+class Sprite:
+    def __init__(self, pathname: str, mlx: Mlx, mlx_instance: Any) -> None:
+        self.img, self.w, self.h = \
+            mlx.mlx_xpm_file_to_image(mlx_instance, pathname)
+        if self.img is None:
+            raise Exception(f"Cannot read image: {pathname}")
+
+        self.data, self.bpp, self.size_line, _ = \
+            mlx.mlx_get_data_addr(self.img)
+        self.buf = (
+            memoryview(self.data).cast("B")
+            if not isinstance(self.data, (bytearray, memoryview))
+            else self.data
+        )
+
+    def draw(self, renderer: Renderer, src: Rect, dst: Rect) -> None:
+        x0, y0, w0, h0 = dst
+        x1, y1, w1, h1 = src
+
+        for y in range(h0):
+            for x in range(w0):
+                cx = x1 + x * w1 // w0
+                cy = y1 + y * h1 // h0
+                if cx < 0 or cy < 0 or cx >= self.w or cy >= self.h:
+                    continue
+
+                offset = cy * self.size_line + cx * (self.bpp // 8)
+                b, g, r, a = self.buf[offset:][:4]
+                # a = self.buf[offset + 4] if self.bpp == 4 else 255
+
+                # Je change la couleur
+                # r, g, b = (255, 255, 255) if a == 255 else (0, 0, 0)
+                renderer.pixel_put(x0 + x, y0 + y, (b, g, r, 255))
 
 
 def on_key(keycode: int, state: tuple[Renderer, Maze]) -> None:
