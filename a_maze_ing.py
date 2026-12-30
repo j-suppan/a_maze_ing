@@ -2,126 +2,121 @@ import sys
 from typing import Any
 from maze import Maze, State
 from maze_config import ConfigError, parse_config
+
 from mlx import Mlx
 
+WINDOW_WIDTH = 1024
+WINDOW_HEIGHT = 1024
 
-def quit2(args: tuple[Any, Any, Any]) -> None:
+
+type Color = tuple[int, int, int, int]
+
+
+def on_quit(args: tuple[Any, Any, Any]) -> None:
     mlx, mlx_instance, window = args
     mlx.mlx_destroy_window(mlx_instance, window)
     mlx.mlx_loop_exit(mlx_instance)
 
 
-def pixel_put(
-    buf: Any,
-    x: int, y: int,
-    color_bgra: tuple[int, int, int, int],
-    bpp: int,
-    size_line: int,
-    width: int,
-    height: int,
-) -> None:
-    if x < 0 or y < 0 or x >= width or y >= height:
-        return
-    step = bpp // 8
-    offset = y * size_line + x * step
-    b, g, r, a = color_bgra
-    buf[offset] = b
-    buf[offset+1] = g
-    buf[offset+2] = r
-    if step == 4:
-        buf[offset + 3] = a
+class MazeRenderer:
+    GAP = 4
+    BG_COLOR = (30, 30, 46, 255)
+    WALL_COLOR = (205, 214, 244, 255)
+    STATE_COLOR = {
+            State.Empty: (128, 128, 128, 255),
+            State.Start: (166, 227, 161, 255),
+            State.End: (243, 139, 168, 255),
+            State.Waypoint: (137, 180, 250, 255),
+    }
 
+    def __init__(self, mlx: Mlx, mlx_ptr: Any, maze: Maze):
+        self.mlx = mlx
+        self.mlx_ptr = mlx_ptr
+        self.maze = maze
+        self.unit = min(
+            (WINDOW_WIDTH - MazeRenderer.GAP) // maze.w,
+            (WINDOW_HEIGHT - MazeRenderer.GAP) // maze.h,
+        )
 
-def fill_rect(
-    buf: Any,
-    x0: int, y0: int,
-    w: int, h: int,
-    bg: tuple[int, int, int, int],
-    bpp: int,
-    size_line: int,
-    img_w: int, img_h: int,
-) -> None:
-    for y in range(y0, y0 + h):
-        for x in range(x0, x0 + w):
-            pixel_put(buf, x, y, bg, bpp, size_line, img_w, img_h)
+        # C'est un probleme quand on regenere un labyrinthe !
+        self.w = (self.unit * maze.w) + MazeRenderer.GAP
+        self.h = (self.unit * maze.h) + MazeRenderer.GAP
 
+        self.window = mlx.mlx_new_window(mlx_ptr, self.w, self.h, "maze")
+        self.image = mlx.mlx_new_image(mlx_ptr, self.w, self.h)
+        data, self.bpp, self.stride, _ = \
+            mlx.mlx_get_data_addr(self.image)
+        self.buf = memoryview(data).cast("B") \
+            if not isinstance(data, (bytearray, memoryview)) else data
 
-def draw_maze(
-    buf: Any,
-    maze: Maze,
-    bpp: int,
-    size_line: int,
-    img_w: int,
-    img_h: int,
-) -> None:
-    bg = (30, 30, 46, 255)
-    wall = (205, 214, 244, 255)
-    start = (166, 227, 161, 255)
-    end = (243, 139, 168, 255)
-    path = (137, 180, 250, 255)
+        mlx.mlx_hook(
+                self.window,
+                33,
+                0,
+                on_quit,
+                (mlx, mlx_ptr, self.window)
+        )
 
-    wall_t = 4
-    cell = min((img_w - wall_t) // maze.w, (img_h - wall_t) // maze.h)
-    total_w = maze.w * cell + wall_t
-    total_h = maze.h * cell + wall_t
+    def render(self):
+        self.mlx.mlx_put_image_to_window(
+                self.mlx_ptr, self.window, self.image, 0, 0)
 
-    fill_rect(buf, 0, 0, img_w, img_h, bg, bpp, size_line, img_w, img_h)
+    def draw(self, x: int, y: int, color: Color):
+        if x < 0 or y < 0 or x >= self.w or y >= self.h:
+            return
+        step = self.bpp // 8
+        offset = y * self.stride + x * step
+        b, g, r, a = color
+        self.buf[offset] = b
+        self.buf[offset+1] = g
+        self.buf[offset+2] = r
+        if step == 4:
+            self.buf[offset + 3] = a
 
-    for y in range(maze.h):
-        for x in range(maze.w):
-            st = maze.state[y][x]
-            color = None
-            if st == State.Start:
-                color = start
-            elif st == State.End:
-                color = end
-            elif st == State.Waypoint:
-                color = path
-            if color is not None:
-                fill_rect(
-                    buf,
-                    x * cell + wall_t,
-                    y * cell + wall_t,
-                    cell - wall_t,
-                    cell - wall_t,
-                    color,
-                    bpp,
-                    size_line,
-                    img_w,
-                    img_h
+    def draw_rect(self, x: int, y: int, w: int, h: int, color: Color):
+        for i in range(w):
+            for j in range(h):
+                self.draw(x + i, y + j, color)
+
+    def draw_maze(self):
+        for y in range(self.maze.h):
+            for x in range(self.maze.w):
+                self.draw_cell(x, y)
+
+        for y in range(self.maze.h + 1):
+            for x in range(self.maze.w):
+                if not self.maze.rows[y][x]:
+                    continue
+                self.draw_rect(
+                    x * self.unit,
+                    y * self.unit,
+                    MazeRenderer.GAP + self.unit,
+                    MazeRenderer.GAP,
+                    MazeRenderer.WALL_COLOR
                 )
 
-    for y in range(maze.h + 1):
-        for x in range(maze.w):
-            if maze.rows[y][x]:
-                fill_rect(
-                    buf,
-                    x * cell,
-                    y * cell,
-                    cell + wall_t,
-                    wall_t,
-                    wall,
-                    bpp,
-                    size_line,
-                    img_w,
-                    img_h
+        for y in range(self.maze.h):
+            for x in range(self.maze.w + 1):
+                if not self.maze.cols[x][y]:
+                    continue
+                self.draw_rect(
+                    x * self.unit,
+                    y * self.unit,
+                    MazeRenderer.GAP,
+                    MazeRenderer.GAP + self.unit,
+                    MazeRenderer.WALL_COLOR
                 )
 
-    for y in range(maze.h):
-        for x in range(maze.w + 1):
-            if maze.cols[x][y]:
-                fill_rect(
-                    buf,
-                    x * cell,
-                    y * cell,
-                    wall_t,
-                    cell + wall_t,
-                    wall,
-                    bpp,
-                    size_line,
-                    img_w,
-                    img_h
-                )
+    def draw_cell(self, x: int, y: int):
+        state = self.maze.state[y][x]
+        color = MazeRenderer.STATE_COLOR[state]
+        self.draw_rect(
+            x * self.unit + MazeRenderer.GAP,
+            y * self.unit + MazeRenderer.GAP,
+            self.unit,
+            self.unit,
+            color,
+        )
 
 
 def main() -> None:
@@ -134,19 +129,23 @@ def main() -> None:
         maze.show()
 
         mlx = Mlx()
-        mlx_instance = mlx.mlx_init()
-        width, height = 1024, 1024
-        window = mlx.mlx_new_window(mlx_instance, width, height, "A Maze Ing")
+        mlx_ptr = mlx.mlx_init()
+        renderer = MazeRenderer(mlx, mlx_ptr, maze)
+        renderer.draw_maze()
+        renderer.render()
 
-        img = mlx.mlx_new_image(mlx_instance, width,  height)
-        data, bpp, size_line, endian = mlx.mlx_get_data_addr(img)
-        buf = memoryview(data).cast("B") if not isinstance(data, (bytearray, memoryview)) else data
+        # width, height = 1024, 1024
+        # window = mlx_new_window(mlx_instance, width, height, "A Maze Ing")
 
-        draw_maze(buf, maze, bpp, size_line, width, height)
+        # img = mlx_new_image(mlx_instance, width,  height)
+        # data, bpp, size_line, endian = mlx_get_data_addr(img)
+        # buf = memoryview(data).cast("B") \
+        #     if not isinstance(data, (bytearray, memoryview)) else data
 
-        mlx.mlx_put_image_to_window(mlx_instance, window, img, 0, 0)
-        mlx.mlx_hook(window, 33, 0, quit2, (mlx, mlx_instance, window))
-        mlx.mlx_loop(mlx_instance)
+        # draw_maze(buf, maze, bpp, size_line, width, height)
+
+        # mlx_put_image_to_window(mlx_instance, window, img, 0, 0)
+        mlx.mlx_loop(mlx_ptr)
     except ConfigError as e:
         print(e, file=sys.stderr)
         sys.exit(1)

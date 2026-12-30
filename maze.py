@@ -84,10 +84,10 @@ class Maze:
                 break
 
             x2, y2 = random.choice(list(candidates))
-            self.break_wall(x, y, x2, y2)
+            self.wall_break(x, y, x2, y2)
             self.generate(x2, y2, pattern, visited)
 
-    def break_wall(self, x1: int, y1: int, x2: int, y2: int) -> None:
+    def wall_break(self, x1: int, y1: int, x2: int, y2: int) -> None:
         dx, dy = x2 - x1, y2 - y1
         if dx == -1:
             self.cols[x1][y1] = False
@@ -97,6 +97,18 @@ class Maze:
             self.rows[y1][x1] = False
         if dy == +1:
             self.rows[y1 + 1][x1] = False
+
+    def wall_between(self, x1: int, y1: int, x2: int, y2: int) -> bool:
+        dx, dy = x2 - x1, y2 - y1
+        if dx == -1 and self.cols[x1][y1]:
+            return True
+        if dx == +1 and self.cols[x1 + 1][y1]:
+            return True
+        if dy == -1 and self.rows[y1][x1]:
+            return True
+        if dy == +1 and self.rows[y1 + 1][x1]:
+            return True
+        return False
 
     def show(self) -> None:
         for y in range(self.h + 1):
@@ -139,15 +151,7 @@ class Maze:
                     continue
                 if x2 < 0 or x2 >= self.w or y2 < 0 or y2 >= self.h:
                     continue
-
-                dx, dy = x2 - x, y2 - y
-                if dx == -1 and self.cols[x][y]:
-                    continue
-                if dx == +1 and self.cols[x + 1][y]:
-                    continue
-                if dy == -1 and self.rows[y][x]:
-                    continue
-                if dy == +1 and self.rows[y + 1][x]:
+                if self.wall_between(x, y, x2, y2):
                     continue
 
                 parent[(x2, y2)] = (x, y)
