@@ -64,6 +64,7 @@ class Maze:
         self.state = [[State.Empty] * self.w for _ in range(self.h)]
         self.state[cfg.entry[1]][cfg.entry[0]] = State.Start
         self.state[cfg.exit[1]][cfg.exit[0]] = State.End
+        self.cells_42 = cfg.cells_42
 
     def generate(self, x: int, y: int, pattern: set, visited: set) -> None:
         if (x, y) in visited:
