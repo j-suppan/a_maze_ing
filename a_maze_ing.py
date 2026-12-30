@@ -5,15 +5,55 @@ from maze_config import ConfigError, parse_config
 from mlx import Mlx
 
 ColorBGRA = tuple[int, int, int, int]
+Palette = dict[str, ColorBGRA]
 
-DEFAULT_PALETTE: dict[str, ColorBGRA] = {
-    "bg": (46, 30, 34, 255),
-    "wall": (205, 214, 244, 255),
-    "logo_42": (180, 238, 250, 255),
-    "start": (166, 227, 161, 255),
-    "end": (243, 139, 168, 255),
-    "path": (137, 180, 250, 255),
-}
+PALETTES: list[Palette] = [
+    # Red
+    {
+        "bg": (34, 24, 26, 255),
+        "wall": (95, 95, 210, 255),
+        "logo_42": (95, 95, 210, 255),
+        "start": (166, 227, 161, 255),
+        "end": (243, 139, 168, 255),
+        "path": (137, 180, 250, 255),
+    },
+    # Green
+    {
+        "bg": (24, 34, 28, 255),
+        "wall": (135, 205, 120, 255),
+        "logo_42": (135, 205, 120, 255),
+        "start": (166, 227, 161, 255),
+        "end": (243, 139, 168, 255),
+        "path": (220, 190, 110, 255),
+    },
+    # Blue
+    {
+        "bg": (26, 28, 42, 255),
+        "wall": (225, 150, 95, 255),
+        "logo_42": (240, 205, 145, 255),
+        "start": (166, 227, 161, 255),
+        "end": (140, 140, 235, 255),
+        "path": (120, 220, 220, 255),
+    },
+    # White/Black
+    {
+        "bg": (24, 24, 26, 255),
+        "wall": (222, 224, 228, 255),
+        "logo_42": (150, 156, 168, 255),
+        "start": (140, 210, 155, 255),
+        "end": (140, 140, 230, 255),
+        "path": (210, 185, 120, 255),
+    },
+    # Yellow
+    {
+        "bg": (34, 32, 22, 255),
+        "wall": (90, 205, 230, 255),
+        "logo_42": (155, 230, 240, 255),
+        "start": (160, 215, 145, 255),
+        "end": (165, 125, 225, 255),
+        "path": (225, 155, 115, 255),
+    },
+]
 
 
 class Renderer:
@@ -22,12 +62,14 @@ class Renderer:
             width: int, height: int,
             title: str,
             wall_t: int = 4,
-            palette: dict[str, ColorBGRA] | None = None,
+            palettes: list[Palette] | None = None,
     ) -> None:
         self.width = width
         self.height = height
         self.wall_t = wall_t
-        self.palette: dict[str, ColorBGRA] = DEFAULT_PALETTE | (palette or {})
+        self.palettes: list[Palette] = palettes if palettes else PALETTES
+        self.palette_index: int = 0
+        self.palette: Palette = dict(self.palettes[1])
 
         self.mlx = Mlx()
         self.mlx_instance = self.mlx.mlx_init()
@@ -57,7 +99,7 @@ class Renderer:
 
     def close(self, _args: Any) -> None:
         self.mlx.mlx_destroy_window(self.mlx_instance, self.window)
-        self.mlx.mlx_loop_exit(self.mlx_instance) 
+        self.mlx.mlx_loop_exit(self.mlx_instance)
 
     def set_colors(self, **updates: ColorBGRA) -> None:
         for key, color in updates.items():
@@ -75,7 +117,12 @@ class Renderer:
             updates["wall"] = wall
         if logo_42 is not None:
             updates["logo_42"] = logo_42
-        self.set_colors(**updates)
+        if updates:
+            self.set_colors(**updates)
+
+    def set_palette(self, index: int) -> None:
+        self.palette_index = index % len(self.palettes)
+        self.palette = dict(self.palettes[self.palette_index])
 
     def pixel_put(self, x: int, y: int, color: ColorBGRA) -> None:
         if x < 0 or y < 0 or x >= self.width or y >= self.height:
@@ -179,19 +226,10 @@ class Renderer:
 
 
 def on_key(keycode: int, state: tuple[Renderer, Maze]) -> None:
+    print(keycode)
     renderer, maze = state
-    if keycode == 51 or keycode == 65459:
-        current_wall = renderer.palette["wall"]
-        if current_wall == DEFAULT_PALETTE["wall"]:
-            renderer.set_wall_and_logo_colors(
-                wall=(235, 190, 140, 255),
-                logo_42=(120, 220, 210, 255),
-            )
-        else:
-            renderer.set_wall_and_logo_colors(
-                wall=DEFAULT_PALETTE["wall"],
-                logo_42=DEFAULT_PALETTE["logo_42"],
-            )
+    if keycode in {51, 65459, 34}:
+        renderer.set_palette(renderer.palette_index + 1)
         renderer.render(maze)
 
 
