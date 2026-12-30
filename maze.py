@@ -60,12 +60,13 @@ class Maze:
             return
         visited.add((x, y))
 
-        candidates = {
+        neighbours = {
             (x + 1, y),
             (x - 1, y),
             (x, y + 1),
             (x, y - 1),
         }
+        candidates = neighbours
 
         while candidates:
             rejected = set()
@@ -86,6 +87,7 @@ class Maze:
             x2, y2 = random.choice(list(candidates))
             self.wall_break(x, y, x2, y2)
             self.generate(x2, y2, pattern, visited)
+            candidates.remove((x2, y2))
 
     def wall_break(self, x1: int, y1: int, x2: int, y2: int) -> None:
         dx, dy = x2 - x1, y2 - y1
