@@ -31,7 +31,7 @@ class ConfigError(Exception):
         super().__init__(message)
 
 
-@dataclass(frozen=True)
+@dataclass
 class MazeConfig:
     """Configuration validée et typée du labyrinthe."""
 
@@ -202,9 +202,13 @@ def _parse_output_file(raw_value: str, config_path: str) -> str:
     return cleaned
 
 
+def random_seed() -> int:
+    return random.randint(0, 2**31 - 1)
+
+
 def _parse_seed(raw_value: str | None) -> int:
     if raw_value is None:
-        return random.randint(0, 2**31 - 1)
+        return random_seed()
 
     cleaned = raw_value.strip()
     if not cleaned:

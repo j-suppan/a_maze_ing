@@ -18,5 +18,5 @@ name = "mlx"
 version = "2.5"
 source = { path = "mlx_CLXV/mlx-2.5-py3-none-any.whl" }
 wheels = [
-    { filename = "mlx-2.5-py3-none-any.whl", hash = "sha256:c850c5a69643266be901ef52106c384f991168f1d43cfdc8788a68fa420457f6" },
+    { filename = "mlx-2.5-py3-none-any.whl", hash = "sha256:a40e0725f7d0870384829928d377c10dd81c8d318eca75c1ea24d1f451018282" },
 ]

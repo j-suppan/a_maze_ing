@@ -1,13 +1,14 @@
 import sys
 from typing import Any
 from maze import Maze, State, N, E, S, W
-from maze_config import ConfigError, parse_config
+from maze_config import ConfigError, parse_config, random_seed
 
 from mlx import Mlx
 
 type ColorBGRA = tuple[int, int, int, int]
 type Palette = dict[str, ColorBGRA]
 type Rect = tuple[int, int, int, int]
+type Tiles = dict[Any, Rect]
 
 PALETTES: list[Palette] = [
     # Red
@@ -57,25 +58,35 @@ PALETTES: list[Palette] = [
     },
 ]
 
-WALL_TILES: dict[int, tuple[int, int]] = {
-    0:             (576, 128),
-    N:             (640, 0),
-    E:             (704, 128),
-    N | E:         (704, 0),
-    S:             (576, 192),
-    N | S:         (128, 192),
-    E | S:         (704, 192),
-    N | E | S:     (192, 192),
-    W:             (512, 64),
-    N | W:         (512, 0),
-    E | W:         (0, 64),
-    N | E | W:     (0, 0),
-    S | W:         (512, 192),
-    N | S | W:     (64, 192),
-    E | S | W:     (0, 128),
-    N | E | S | W: (0, 192),
-}
+TILES: Tiles = {
+    # Intersections
+    0:             (192, 192, 64, 64),
+    N:             (0, 128, 64, 64),
+    E:             (128, 0, 64, 64),
+    N | E:         (64, 128, 64, 64),
+    S:             (0, 64, 64, 64),
+    N | S:         (0, 0, 64, 64),
+    E | S:         (64, 64, 64, 64),
+    N | E | S:     (192, 64, 64, 64),
+    W:             (192, 0, 64, 64),
+    N | W:         (128, 128, 64, 64),
+    E | W:         (64, 0, 64, 64),
+    N | E | W:     (0, 192, 64, 64),
+    S | W:         (128, 64, 64, 64),
+    N | S | W:     (192, 128, 64, 64),
+    E | S | W:     (64, 192, 64, 64),
+    N | E | S | W: (128, 192, 64, 64),
 
+    # Walls
+    "row": (64, 0, 64, 64),
+    "column": (0, 0, 64, 64),
+
+    # Cell states
+    State.Start: (320, 0, 64, 64),
+    State.Waypoint: (512, 64, 64, 64),
+    State.End: (512, 0, 64, 64),
+    State.Empty: (192, 192, 64, 64),
+}
 
 class Renderer:
     def __init__(
@@ -115,13 +126,18 @@ class Renderer:
         self.bpp = bpp
         self.size_line = size_line
         self.step = bpp // 8
-        self.tileset = Sprite("sheet.xpm", self.mlx, self.mlx_instance)
+        self.atlas = Sprite(
+            "resources/atlas.xpm", self.mlx, self.mlx_instance, TILES)
 
         self.mlx.mlx_hook(self.window, 33, 0, self.close, None)
 
     def close(self, _args: Any) -> None:
+        self.atlas.close(self.mlx, self.mlx_instance)
         self.mlx.mlx_destroy_window(self.mlx_instance, self.window)
         self.mlx.mlx_loop_exit(self.mlx_instance)
+
+        if self.img is not None:
+            self.mlx.mlx_destroy_image(self.mlx_instance, self.img)
 
     def set_colors(self, **updates: ColorBGRA) -> None:
         for key, color in updates.items():
@@ -147,10 +163,11 @@ class Renderer:
         self.palette = dict(self.palettes[self.palette_index])
 
     def pixel_put(self, x: int, y: int, color: ColorBGRA) -> None:
-        if x < 0 or y < 0 or x >= self.width or y >= self.height:
-            return
-        offset = y * self.size_line + x * self.step
         b, g, r, a = color
+        if x < 0 or y < 0 or x >= self.width or y >= self.height or a == 0:
+            return
+
+        offset = y * self.size_line + x * self.step
         self.buf[offset] = b
         self.buf[offset + 1] = g
         self.buf[offset + 2] = r
@@ -171,20 +188,45 @@ class Renderer:
         self,
         maze: Maze,
     ) -> None:
-        unit = min(
-            self.width // maze.w,
-            self.height // maze.h,
-        )
+        atlas = self.atlas
+        num_w = (maze.w * 2) + 1
+        num_h = (maze.h * 2) + 1
+        unit = min(self.width // num_w, self.height // num_h)
 
-        for y in range(maze.h):
-            for x in range(maze.w):
-                mask = maze.cell_mask(x, y)
-                tx, ty = WALL_TILES[mask]
-                self.tileset.draw(
-                        self,
-                        (tx, ty, 64, 64),
-                        (x * unit, y * unit, unit, unit)
-                )
+        self.fill_rect(0, 0, self.width, self.height, PALETTES[0]["bg"])
+
+        # Draw intersections
+        for j in range(maze.h + 1):
+            for i in range(maze.w + 1):
+                intersection_mask = maze.intersection(i, j)
+                x = i * 2 * unit
+                y = j * 2 * unit
+                atlas.draw_tile(self, intersection_mask, (x, y, unit, unit))
+
+        # Draw rows
+        for j in range(maze.h + 1):
+            for i in range(maze.w):
+                if not maze.rows[j][i]:
+                    continue
+                x = i * 2 * unit + unit
+                y = j * 2 * unit
+                atlas.draw_tile(self, "row", (x, y, unit, unit))
+
+        # Draw columns
+        for j in range(maze.h):
+            for i in range(maze.w + 1):
+                if not maze.cols[i][j]:
+                    continue
+                x = i * 2 * unit
+                y = j * 2 * unit + unit
+                atlas.draw_tile(self, "column", (x, y, unit, unit))
+
+        # Draw cell state
+        for j in range(maze.h):
+            for i in range(maze.w):
+                x = i * 2 * unit + unit
+                y = j * 2 * unit + unit
+                atlas.draw_tile(self, maze.state[j][i], (x, y, unit, unit))
 
         self.mlx.mlx_put_image_to_window(
             self.mlx_instance,
@@ -199,7 +241,7 @@ class Renderer:
 
 
 class Sprite:
-    def __init__(self, pathname: str, mlx: Mlx, mlx_instance: Any) -> None:
+    def __init__(self, pathname: str, mlx: Mlx, mlx_instance: Any, tiles: Tiles = dict()) -> None:
         self.img, self.w, self.h = \
             mlx.mlx_xpm_file_to_image(mlx_instance, pathname)
         if self.img is None:
@@ -212,6 +254,12 @@ class Sprite:
             if not isinstance(self.data, (bytearray, memoryview))
             else self.data
         )
+
+        self.tiles = tiles
+
+    def close(self, mlx: Mlx, mlx_instance: Any) -> None:
+        if self.img is not None:
+            mlx.mlx_destroy_image(mlx_instance, self.img)
 
     def draw(self, renderer: Renderer, src: Rect, dst: Rect) -> None:
         x0, y0, w0, h0 = dst
@@ -226,20 +274,21 @@ class Sprite:
 
                 offset = cy * self.size_line + cx * (self.bpp // 8)
                 b, g, r, a = self.buf[offset:][:4]
-                # a = self.buf[offset + 4] if self.bpp == 4 else 255
+                renderer.pixel_put(x0 + x, y0 + y, (b, g, r, a))
 
-                # Je change la couleur
-                # r, g, b = (255, 255, 255) if a == 255 else (0, 0, 0)
-                renderer.pixel_put(x0 + x, y0 + y, (b, g, r, 255))
-
+    def draw_tile(self, renderer: Renderer, key: Any, dst: Rect) -> None:
+        self.draw(renderer, self.tiles[key], dst)
 
 def on_key(keycode: int, state: tuple[Renderer, Maze]) -> None:
     print(keycode)
-    renderer, maze = state
+    renderer, maze, cfg = state
     if keycode in {51, 65459, 34}:
         renderer.set_palette(renderer.palette_index + 1)
         renderer.render(maze)
-
+    if keycode in {114}:
+        cfg.seed = random_seed()
+        maze = Maze(cfg)
+        renderer.render(maze)
 
 def main() -> None:
     sys.setrecursionlimit(1000000)
@@ -247,9 +296,6 @@ def main() -> None:
     try:
         cfg = parse_config(["", "config.txt"])
         maze = Maze(cfg)
-        maze.pathfind()
-        maze.show()
-        maze.output("output.txt")
 
         renderer = Renderer(1000, 1000, "A Maze Ing")
         renderer.mlx.mlx_hook(
@@ -257,7 +303,7 @@ def main() -> None:
             2,
             1,
             on_key,
-            (renderer, maze),
+            (renderer, maze, cfg),
         )
         renderer.render(maze)
         renderer.run()
