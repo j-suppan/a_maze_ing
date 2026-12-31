@@ -215,7 +215,6 @@ class Renderer:
             atlas.draw_tile(self, "path", rect(x * 2 + 1, y * 2 + 1))
             
 
-        
         # # Draw cell state
         # for j in range(maze.h):
         #     for i in range(maze.w):

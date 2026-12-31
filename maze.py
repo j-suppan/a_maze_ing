@@ -234,24 +234,36 @@ class Maze:
             x1, y1 = image_coords(x + 1, y + 1)
             return Rect(x0, y0, x1 - x0, y1 - y0)
 
+        def sprite(key: Any, x: int, y: int) -> None:
+            textures.copy_sprite(image, key, image_rect(x, y))
+
         # Draw intersections
         for y in range(self.h + 1):
             for x in range(self.w + 1):
                 intersection = self.get_intersection(x, y)
-                rect = image_rect(x * 2, y * 2)
                 if intersection:
-                    textures.copy_sprite(image, intersection, rect)
+                    sprite(intersection, image_rect(x * 2, y * 2)
 
         # Draw rows
         for y in range(self.h + 1):
             for x in range(self.w):
-                rect = image_rect(x * 2 + 1, y * 2)
                 if self.rows[y][x]:
-                    textures.copy_sprite(image, "row", rect)
+                    sprite("row", x * 2 + 1, y * 2)
 
         # Draw columns
         for y in range(self.h):
             for x in range(self.w + 1):
                 rect = image_rect(x * 2, y * 2 + 1)
                 if self.column[x][y]:
-                    textures.copy_sprite(image, "column", rect)
+                    sprite("column", x * 2, y * 2 + 1)
+
+        # Draw start / finish
+        sx, sy = self.start
+        fx, fy = self.finish
+        sprite("start", sx * 2 + 1, sy * 2 + 1)
+        sprite("finish", fx * 2 + 1, fy * 2 + 1)
+
+        # Draw shortest path
+        path = self.solution()
+        for x, y in path:
+            sprite("path", x * 2 + 1, y * 2 + 1)

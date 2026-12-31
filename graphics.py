@@ -101,6 +101,7 @@ def Sprite(Image):
     def copy_sprite(self, output: Image, key: Any, dst: Rect) -> None:
         self.copy(output, self._sheet[key], dst)
 
+
 SPRITESHEET: SpriteSheet = {
     # Intersections
     frozenset({Direction.N}): (0, 128, 64, 64),
