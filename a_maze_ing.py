@@ -1,6 +1,6 @@
 import sys
 from typing import Any
-from maze import Maze, State, N, E, S, W
+from maze import Maze, Direction
 from maze_config import ConfigError, parse_config, random_seed
 
 from mlx import Mlx
@@ -60,32 +60,35 @@ PALETTES: list[Palette] = [
 
 TILES: Tiles = {
     # Intersections
-    0:             (192, 192, 64, 64),
-    N:             (0, 128, 64, 64),
-    E:             (128, 0, 64, 64),
-    N | E:         (64, 128, 64, 64),
-    S:             (0, 64, 64, 64),
-    N | S:         (0, 0, 64, 64),
-    E | S:         (64, 64, 64, 64),
-    N | E | S:     (192, 64, 64, 64),
-    W:             (192, 0, 64, 64),
-    N | W:         (128, 128, 64, 64),
-    E | W:         (64, 0, 64, 64),
-    N | E | W:     (0, 192, 64, 64),
-    S | W:         (128, 64, 64, 64),
-    N | S | W:     (192, 128, 64, 64),
-    E | S | W:     (64, 192, 64, 64),
-    N | E | S | W: (128, 192, 64, 64),
+    frozenset({Direction.N}): (0, 128, 64, 64),
+    frozenset({Direction.E}): (128, 0, 64, 64),
+    frozenset({Direction.N, Direction.E}): (64, 128, 64, 64),
+    frozenset({Direction.S}): (0, 64, 64, 64),
+    frozenset({Direction.N, Direction.S}): (0, 0, 64, 64),
+    frozenset({Direction.E, Direction.S}): (64, 64, 64, 64),
+    frozenset({Direction.N, Direction.E, Direction.S}): (192, 64, 64, 64),
+    frozenset({Direction.W}): (192, 0, 64, 64),
+    frozenset({Direction.N, Direction.W}): (128, 128, 64, 64),
+    frozenset({Direction.E, Direction.W}): (64, 0, 64, 64),
+    frozenset({Direction.N, Direction.E, Direction.W}): (0, 192, 64, 64),
+    frozenset({Direction.S, Direction.W}): (128, 64, 64, 64),
+    frozenset({Direction.N, Direction.S, Direction.W}): (192, 128, 64, 64),
+    frozenset({Direction.E, Direction.S, Direction.W}): (64, 192, 64, 64),
+    frozenset({Direction.N, Direction.E, Direction.S, Direction.W}): (128, 192, 64, 64),
 
     # Walls
     "row": (64, 0, 64, 64),
     "column": (0, 0, 64, 64),
 
+    "start": (320, 0, 64, 64),
+    "path": (512, 64, 64, 64),
+    "finish": (512, 0, 64, 64),
+
     # Cell states
-    State.Start: (320, 0, 64, 64),
-    State.Waypoint: (512, 64, 64, 64),
-    State.End: (512, 0, 64, 64),
-    State.Empty: (192, 192, 64, 64),
+#     State.Start: (320, 0, 64, 64),
+#     State.Waypoint: (512, 64, 64, 64),
+#     State.End: (512, 0, 64, 64),
+#     State.Empty: (192, 192, 64, 64),
 }
 
 class Renderer:
@@ -198,6 +201,7 @@ class Renderer:
 
             x0, y0 = 0, 0
             unit = min(ux, uy)
+            # Offset in the smallest axis by empty space / 2 to center the maze
             if ux > uy:
                 x0 = ((num_h * unit) - (num_w * unit)) / 2
             if ux < uy:
@@ -215,8 +219,9 @@ class Renderer:
         # Draw intersections
         for j in range(maze.h + 1):
             for i in range(maze.w + 1):
-                intersection_mask = maze.intersection(i, j)
-                atlas.draw_tile(self, intersection_mask, rect(i * 2, j * 2))
+                intersection = maze.get_intersection(i, j)
+                if intersection:
+                    atlas.draw_tile(self, intersection, rect(i * 2, j * 2))
 
         # Draw rows
         for j in range(maze.h + 1):
@@ -232,10 +237,22 @@ class Renderer:
                     continue
                 atlas.draw_tile(self, "column", rect(i * 2, j * 2 + 1))
 
-        # Draw cell state
-        for j in range(maze.h):
-            for i in range(maze.w):
-                atlas.draw_tile(self, maze.state[j][i], rect(i * 2 + 1, j * 2 + 1))
+
+        atlas.draw_tile(
+            self, "start", rect(maze.start[0] * 2 + 1, maze.start[1] * 2 + 1))
+        atlas.draw_tile(
+            self, "finish", rect(maze.finish[0] * 2 + 1, maze.finish[1] * 2 + 1))
+
+        path = maze.solution()
+        for (x, y) in path:
+            atlas.draw_tile(self, "path", rect(x * 2 + 1, y * 2 + 1))
+            
+
+        
+        # # Draw cell state
+        # for j in range(maze.h):
+        #     for i in range(maze.w):
+        #         atlas.draw_tile(self, maze.state[j][i], rect(i * 2 + 1, j * 2 + 1))
 
         self.mlx.mlx_put_image_to_window(
             self.mlx_instance,
@@ -295,10 +312,10 @@ def on_key(keycode: int, state: tuple[Renderer, Maze, MazeConfig]) -> None:
     if keycode in {51, 65459, 34}:
         renderer.set_palette(renderer.palette_index + 1)
         renderer.render(maze)
-    if keycode in {114}:
-        cfg.seed = random_seed()
-        maze = Maze(cfg)
-        renderer.render(maze)
+    # if keycode in {114}:
+    #     cfg.seed = random_seed()
+    #     maze = Maze(cfg)
+        # renderer.render(maze)
     if keycode in {65307}:
         renderer.close(None)
 
@@ -308,8 +325,9 @@ def main() -> None:
     try:
         cfg = parse_config(["", "config.txt"])
         maze = Maze(cfg)
+        maze.generate()
 
-        renderer = Renderer(1000, 1000, "A Maze Ing")
+        renderer = Renderer(1200, 1200, "A Maze Ing")
         renderer.mlx.mlx_hook(
             renderer.window,
             2,
