@@ -98,5 +98,5 @@ def Sprite(Image):
             raise ImageError(f"Cannot open image from: {pathname}")
         return cls(mlx, img, w, h, sheet)
 
-    def copy_tile(self, output: Image, key: Any, dst: Rect) -> None:
+    def copy_sprite(self, output: Image, key: Any, dst: Rect) -> None:
         self.copy(output, self._sheet[key], dst)

@@ -4,7 +4,7 @@ from enum import Enum
 from collections import deque
 from typing import IO
 from collections import deque
-from graphics import Image, Sprite
+from graphics import Image, Sprite, Rect
 
 type Coord = tuple[int, int]
 type Neighbours = dict[Direction, tuple[bool, int, int]]
@@ -209,3 +209,27 @@ class Maze:
             offset = (x2 - x1, y2 - y1)
             direction = Direction.from_offset(offset)
             file.write(str(direction))
+            queue.popleft()
+
+    def draw(self, image: Image, sprites: Sprite) -> None:
+        num_tile_w = (self.w * 2) + 1
+        num_tile_h = (self.h * 2) + 1
+
+        def image_coords(x: int, y: int) -> tuple[int, int]:
+            unit_x = image.w / num_tile_w
+            unit_y = image.h / num_tile_h
+
+            x0, y0 = 0, 0
+            unit = min(unit_x, unit_y)
+            # Offset in the smallest axis by empty space / 2 to center the maze
+            if unit_x > unit_y:
+                x0 = ((num_h * unit) - (num_w * unit)) / 2
+            if unit_x < unit_y:
+                y0 = ((num_w * unit) - (num_h * unit)) / 2
+
+            return int(x0 + x * unit), int(y0 + y * unit)
+
+        def image_rect(x: int, y: int) -> Rect:
+            x0, y0 = image_coords(x, y)
+            x1, y1 = image_coords(x + 1, y + 1)
+            return Rect(x0, y0, x1 - x0, y1 - y0)
