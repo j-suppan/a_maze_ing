@@ -192,7 +192,7 @@ class Renderer:
         num_w = (maze.w * 2) + 1
         num_h = (maze.h * 2) + 1
 
-        def unit_coords(x: int, y: int) -> tuple[int, int]:
+        def coords(x: int, y: int) -> tuple[int, int]:
             ux = self.width / num_w
             uy = self.height / num_h
 
@@ -205,9 +205,9 @@ class Renderer:
 
             return int(x0 + x * unit), int(y0 + y * unit)
 
-        def unit_rect(x: int, y: int) -> Rect:
-            x0, y0 = unit_coords(x, y)
-            x1, y1 = unit_coords(x + 1, y + 1)
+        def rect(x: int, y: int) -> Rect:
+            x0, y0 = coords(x, y)
+            x1, y1 = coords(x + 1, y + 1)
             return x0, y0, x1 - x0, y1 - y0
 
         self.fill_rect(0, 0, self.width, self.height, PALETTES[0]["bg"])
@@ -216,26 +216,26 @@ class Renderer:
         for j in range(maze.h + 1):
             for i in range(maze.w + 1):
                 intersection_mask = maze.intersection(i, j)
-                atlas.draw_tile(self, intersection_mask, unit_rect(i * 2, j * 2))
+                atlas.draw_tile(self, intersection_mask, rect(i * 2, j * 2))
 
         # Draw rows
         for j in range(maze.h + 1):
             for i in range(maze.w):
                 if not maze.rows[j][i]:
                     continue
-                atlas.draw_tile(self, "row", unit_rect(i * 2 + 1, j * 2))
+                atlas.draw_tile(self, "row", rect(i * 2 + 1, j * 2))
 
         # Draw columns
         for j in range(maze.h):
             for i in range(maze.w + 1):
                 if not maze.cols[i][j]:
                     continue
-                atlas.draw_tile(self, "column", unit_rect(i * 2, j * 2 + 1))
+                atlas.draw_tile(self, "column", rect(i * 2, j * 2 + 1))
 
         # Draw cell state
         for j in range(maze.h):
             for i in range(maze.w):
-                atlas.draw_tile(self, maze.state[j][i], unit_rect(i * 2 + 1, j * 2 + 1))
+                atlas.draw_tile(self, maze.state[j][i], rect(i * 2 + 1, j * 2 + 1))
 
         self.mlx.mlx_put_image_to_window(
             self.mlx_instance,
