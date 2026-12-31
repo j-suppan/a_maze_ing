@@ -289,7 +289,7 @@ class Sprite:
     def draw_tile(self, renderer: Renderer, key: Any, dst: Rect) -> None:
         self.draw(renderer, self.tiles[key], dst)
 
-def on_key(keycode: int, state: tuple[Renderer, Maze]) -> None:
+def on_key(keycode: int, state: tuple[Renderer, Maze, MazeConfig]) -> None:
     print(keycode)
     renderer, maze, cfg = state
     if keycode in {51, 65459, 34}:
@@ -299,6 +299,8 @@ def on_key(keycode: int, state: tuple[Renderer, Maze]) -> None:
         cfg.seed = random_seed()
         maze = Maze(cfg)
         renderer.render(maze)
+    if keycode in {65307}:
+        renderer.close(None)
 
 def main() -> None:
     sys.setrecursionlimit(1000000)
