@@ -211,7 +211,7 @@ class Maze:
             file.write(str(direction))
             queue.popleft()
 
-    def draw(self, image: Image, sprites: Sprite) -> None:
+    def draw(self, image: Image, textures: Sprite) -> None:
         num_tile_w = (self.w * 2) + 1
         num_tile_h = (self.h * 2) + 1
 
@@ -233,3 +233,25 @@ class Maze:
             x0, y0 = image_coords(x, y)
             x1, y1 = image_coords(x + 1, y + 1)
             return Rect(x0, y0, x1 - x0, y1 - y0)
+
+        # Draw intersections
+        for y in range(self.h + 1):
+            for x in range(self.w + 1):
+                intersection = self.get_intersection(x, y)
+                rect = image_rect(x * 2, y * 2)
+                if intersection:
+                    textures.copy_sprite(image, intersection, rect)
+
+        # Draw rows
+        for y in range(self.h + 1):
+            for x in range(self.w):
+                rect = image_rect(x * 2 + 1, y * 2)
+                if self.rows[y][x]:
+                    textures.copy_sprite(image, "row", rect)
+
+        # Draw columns
+        for y in range(self.h):
+            for x in range(self.w + 1):
+                rect = image_rect(x * 2, y * 2 + 1)
+                if self.column[x][y]:
+                    textures.copy_sprite(image, "column", rect)

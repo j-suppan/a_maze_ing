@@ -58,39 +58,6 @@ PALETTES: list[Palette] = [
     },
 ]
 
-TILES: Tiles = {
-    # Intersections
-    frozenset({Direction.N}): (0, 128, 64, 64),
-    frozenset({Direction.E}): (128, 0, 64, 64),
-    frozenset({Direction.N, Direction.E}): (64, 128, 64, 64),
-    frozenset({Direction.S}): (0, 64, 64, 64),
-    frozenset({Direction.N, Direction.S}): (0, 0, 64, 64),
-    frozenset({Direction.E, Direction.S}): (64, 64, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.S}): (192, 64, 64, 64),
-    frozenset({Direction.W}): (192, 0, 64, 64),
-    frozenset({Direction.N, Direction.W}): (128, 128, 64, 64),
-    frozenset({Direction.E, Direction.W}): (64, 0, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.W}): (0, 192, 64, 64),
-    frozenset({Direction.S, Direction.W}): (128, 64, 64, 64),
-    frozenset({Direction.N, Direction.S, Direction.W}): (192, 128, 64, 64),
-    frozenset({Direction.E, Direction.S, Direction.W}): (64, 192, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.S, Direction.W}): (128, 192, 64, 64),
-
-    # Walls
-    "row": (64, 0, 64, 64),
-    "column": (0, 0, 64, 64),
-
-    "start": (320, 0, 64, 64),
-    "path": (512, 64, 64, 64),
-    "finish": (512, 0, 64, 64),
-
-    # Cell states
-#     State.Start: (320, 0, 64, 64),
-#     State.Waypoint: (512, 64, 64, 64),
-#     State.End: (512, 0, 64, 64),
-#     State.Empty: (192, 192, 64, 64),
-}
-
 class Renderer:
     def __init__(
             self,
