@@ -91,7 +91,7 @@ class Maze:
                     rejected.add((x2, y2))
                 if (x2, y2) in visited and self.perfect:
                     rejected.add((x2, y2))
-                if (x2, y2) in visited and not self.perfect and r <= 0.8:
+                if (x2, y2) in visited and not self.perfect and r <= 0.7:
                     rejected.add((x2, y2))
             candidates -= rejected
             if not candidates:

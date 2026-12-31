@@ -191,7 +191,24 @@ class Renderer:
         atlas = self.atlas
         num_w = (maze.w * 2) + 1
         num_h = (maze.h * 2) + 1
-        unit = min(self.width // num_w, self.height // num_h)
+
+        def unit_coords(x: int, y: int) -> tuple[int, int]:
+            ux = self.width / num_w
+            uy = self.height / num_h
+
+            x0, y0 = 0, 0
+            unit = min(ux, uy)
+            if ux > uy:
+                x0 = ((num_h * unit) - (num_w * unit)) / 2
+            if ux < uy:
+                y0 = ((num_w * unit) - (num_h * unit)) / 2
+
+            return int(x0 + x * unit), int(y0 + y * unit)
+
+        def unit_rect(x: int, y: int) -> Rect:
+            x0, y0 = unit_coords(x, y)
+            x1, y1 = unit_coords(x + 1, y + 1)
+            return x0, y0, x1 - x0, y1 - y0
 
         self.fill_rect(0, 0, self.width, self.height, PALETTES[0]["bg"])
 
@@ -199,34 +216,26 @@ class Renderer:
         for j in range(maze.h + 1):
             for i in range(maze.w + 1):
                 intersection_mask = maze.intersection(i, j)
-                x = i * 2 * unit
-                y = j * 2 * unit
-                atlas.draw_tile(self, intersection_mask, (x, y, unit, unit))
+                atlas.draw_tile(self, intersection_mask, unit_rect(i * 2, j * 2))
 
         # Draw rows
         for j in range(maze.h + 1):
             for i in range(maze.w):
                 if not maze.rows[j][i]:
                     continue
-                x = i * 2 * unit + unit
-                y = j * 2 * unit
-                atlas.draw_tile(self, "row", (x, y, unit, unit))
+                atlas.draw_tile(self, "row", unit_rect(i * 2 + 1, j * 2))
 
         # Draw columns
         for j in range(maze.h):
             for i in range(maze.w + 1):
                 if not maze.cols[i][j]:
                     continue
-                x = i * 2 * unit
-                y = j * 2 * unit + unit
-                atlas.draw_tile(self, "column", (x, y, unit, unit))
+                atlas.draw_tile(self, "column", unit_rect(i * 2, j * 2 + 1))
 
         # Draw cell state
         for j in range(maze.h):
             for i in range(maze.w):
-                x = i * 2 * unit + unit
-                y = j * 2 * unit + unit
-                atlas.draw_tile(self, maze.state[j][i], (x, y, unit, unit))
+                atlas.draw_tile(self, maze.state[j][i], unit_rect(i * 2 + 1, j * 2 + 1))
 
         self.mlx.mlx_put_image_to_window(
             self.mlx_instance,
@@ -274,7 +283,8 @@ class Sprite:
 
                 offset = cy * self.size_line + cx * (self.bpp // 8)
                 b, g, r, a = self.buf[offset:][:4]
-                renderer.pixel_put(x0 + x, y0 + y, (b, g, r, a))
+                if a != 0:
+                    renderer.pixel_put(x0 + x, y0 + y, (b, g, r, a))
 
     def draw_tile(self, renderer: Renderer, key: Any, dst: Rect) -> None:
         self.draw(renderer, self.tiles[key], dst)
