@@ -4,6 +4,7 @@ from enum import Enum
 from collections import deque
 from typing import IO
 from collections import deque
+from graphics import Image, Sprite
 
 type Coord = tuple[int, int]
 type Neighbours = dict[Direction, tuple[bool, int, int]]
@@ -179,3 +180,32 @@ class Maze:
             self.rows[y][x] = False
         if direction == Direction.S and y < self.h - 1:
             self.rows[y + 1][x] = False
+
+    def write(self, pathname: str) -> None:
+        with open(pathname, "w") as file:
+            self.write_connections(file)
+            file.write("\n")
+            for x, y in (self.start, self.finish):
+                self.write_coords(file, x, y)
+            self.write_path(file, self.solution())
+            file.write("\n")
+
+    def write_connections(self, file: IO[str]) -> None:
+        for y in range(self.h):
+            for x in range(self.w):
+                connected = self.get_connected(x, y):
+                mask = reduce(lambda m, d: m |= d.value, connected.keys())
+                # 0xf -> F: cut prefix and uppercase
+                file.write(hex(mask)[2:].upper())
+            file.write("\n")
+
+    def write_coords(self, file: IO[str], x: int, y: int) -> None:
+        file.write(f"{x},{y}\n")
+
+    def write_path(self, file: IO[str], path: list[Coord]) -> None:
+        queue = deque(path)
+        while len(queue) >= 2:
+            (x1, y1), (x2, y2) = path[0], path[1]
+            offset = (x2 - x1, y2 - y1)
+            direction = Direction.from_offset(offset)
+            file.write(str(direction))
