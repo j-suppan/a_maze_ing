@@ -2,9 +2,10 @@ import random
 from maze_config import MazeConfig
 from enum import Enum
 from collections import deque
-from typing import IO
+from typing import IO, Any
 from collections import deque
 from graphics import Image, Sprite, Rect
+from functools import reduce
 
 type Coord = tuple[int, int]
 type Neighbours = dict[Direction, tuple[bool, int, int]]
@@ -45,13 +46,13 @@ class Direction(Enum):
 
 
 class Maze:
-    def __init__(self, cfg: MazeConfig) -> None:
-        self.w = cfg.width
-        self.h = cfg.height
-        self.start = cfg.entry
-        self.finish = cfg.exit
-        self.pattern = cfg.cells_42
-        self.perfect = cfg.perfect
+    def __init__(self, config: MazeConfig) -> None:
+        self.w = config.width
+        self.h = config.height
+        self.start = config.entry
+        self.finish = config.exit
+        self.pattern = config.cells_42
+        self.perfect = config.perfect
         self.rows = [[True] * self.w for _ in range(self.h + 1)]
         self.cols = [[True] * self.h for _ in range(self.w + 1)]
 
@@ -193,8 +194,9 @@ class Maze:
     def write_connections(self, file: IO[str]) -> None:
         for y in range(self.h):
             for x in range(self.w):
-                connected = self.get_connected(x, y):
-                mask = reduce(lambda m, d: m |= d.value, connected.keys())
+                connected = self.get_connected(x, y)
+                mask = reduce(
+                    lambda m, d: m | d, (x.value for x in connected.keys()))
                 # 0xf -> F: cut prefix and uppercase
                 file.write(hex(mask)[2:].upper())
             file.write("\n")
@@ -214,56 +216,58 @@ class Maze:
     def draw(self, image: Image, textures: Sprite) -> None:
         num_tile_w = (self.w * 2) + 1
         num_tile_h = (self.h * 2) + 1
+        tile_unit_x = image.w / num_tile_w
+        tile_unit_y = image.h / num_tile_h
 
-        def image_coords(x: int, y: int) -> tuple[int, int]:
-            unit_x = image.w / num_tile_w
-            unit_y = image.h / num_tile_h
+        start_x, start_y = 0.0, 0.0
+        tile_unit = min(tile_unit_x, tile_unit_y)
+        if tile_unit_x > tile_unit_y:
+            start_x = (image.w - num_tile_w * tile_unit) / 2
+        if tile_unit_x < tile_unit_y:
+            start_y = (image.h - num_tile_h * tile_unit) / 2
 
-            x0, y0 = 0, 0
-            unit = min(unit_x, unit_y)
-            # Offset in the smallest axis by empty space / 2 to center the maze
-            if unit_x > unit_y:
-                x0 = ((num_h * unit) - (num_w * unit)) / 2
-            if unit_x < unit_y:
-                y0 = ((num_w * unit) - (num_h * unit)) / 2
 
-            return int(x0 + x * unit), int(y0 + y * unit)
+        def image_coords(x: int, y: int, unit: float) -> tuple[int, int]:
+            return int(start_x + x * unit), int(start_y + y * unit)
 
-        def image_rect(x: int, y: int) -> Rect:
-            x0, y0 = image_coords(x, y)
-            x1, y1 = image_coords(x + 1, y + 1)
+        def image_rect(x: int, y: int, unit: float) -> Rect:
+            x0, y0 = image_coords(x, y, unit)
+            x1, y1 = image_coords(x + 1, y + 1, unit)
             return Rect(x0, y0, x1 - x0, y1 - y0)
 
+        def tile(key: Any, x: int, y: int) -> None:
+            textures.copy_sprite(image, key, image_rect(x, y, tile_unit))
+
         def sprite(key: Any, x: int, y: int) -> None:
-            textures.copy_sprite(image, key, image_rect(x, y))
+            textures.copy_sprite(image, key, image_rect(x, y, tile_unit * 2))
 
         # Draw intersections
         for y in range(self.h + 1):
             for x in range(self.w + 1):
                 intersection = self.get_intersection(x, y)
                 if intersection:
-                    sprite(intersection, image_rect(x * 2, y * 2)
+                    tile(intersection, x * 2, y * 2)
 
         # Draw rows
         for y in range(self.h + 1):
             for x in range(self.w):
                 if self.rows[y][x]:
-                    sprite("row", x * 2 + 1, y * 2)
+                    tile("row", x * 2 + 1, y * 2)
 
         # Draw columns
         for y in range(self.h):
             for x in range(self.w + 1):
-                rect = image_rect(x * 2, y * 2 + 1)
-                if self.column[x][y]:
-                    sprite("column", x * 2, y * 2 + 1)
+                if self.cols[x][y]:
+                    tile("column", x * 2, y * 2 + 1)
 
+        # temp! Trouver le moyen de centrer a l'interieur de la cellule
+        start_x += 14
+        start_y += 14
         # Draw start / finish
-        sx, sy = self.start
-        fx, fy = self.finish
-        sprite("start", sx * 2 + 1, sy * 2 + 1)
-        sprite("finish", fx * 2 + 1, fy * 2 + 1)
+        sprite("start", *self.start)
+        sprite("finish", *self.finish)
 
         # Draw shortest path
         path = self.solution()
-        for x, y in path:
-            sprite("path", x * 2 + 1, y * 2 + 1)
+        for x, y in path[1:-1]:
+            sprite("path", x, y)

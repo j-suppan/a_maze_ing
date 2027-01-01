@@ -1,17 +1,16 @@
 from mlx import Mlx
-from typing import Any
+from typing import Any, Optional
 from dataclasses import dataclass
 import os
 
-@dataclass(frozen=true)
+@dataclass(frozen=True)
 class Rect:
     x: int
     y: int
     w: int
     h: int
 
-
-type ColorBGRA = tuple[int, int, int, int]
+type Color = bytes
 type SpriteSheet = dict[Any, Rect]
 
 class ImageError(Exception):
@@ -20,11 +19,18 @@ class ImageError(Exception):
 def clamp(x: int, low: int, high: int) -> int:
     return min(max(x, low), high)
 
+def rgba(r: int, g: int, b: int, a: int = 255) -> Color:
+    if 0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255 and 0 <= a <= 255:
+        raise ValueError("Color value out of range")
+    return bytes((r, g, b, a))
+
 class Image:
     def __init__(self, mlx: Mlx, img: Any, w: int, h: int) -> None:
         self._img = img
         self._data, self._bpp, self._stride, _ = mlx.mlx_get_data_addr(img)
         self._num_comp = self._bpp // 8
+        self.w = w
+        self.h = h
 
     @classmethod
     def create(cls, mlx: Mlx, mlx_instance: Any, w: int, h: int) -> Image:
@@ -40,15 +46,14 @@ class Image:
     def render(self, mlx: Mlx, mlx_instance: Any, window: Any, x: int, y: int) -> None:
         mlx.mlx_put_image_to_window(mlx_instance, window, self._img, x, y)
 
-    def draw(self, x: int, y: int, color: ColorBGRA) -> None:
-        b, g, r, a = color
-        if x < 0 or y < 0 or x >= self.w or y >= self.h or a != 255:
+    def draw(self, x: int, y: int, color: Color) -> None:
+        if x < 0 or y < 0 or x >= self.w or y >= self.h or color[3] != 255:
             return
 
         offset = y * self._stride + x * self._num_comp
         self._data[offset:][:self._num_comp] = color[:self._num_comp]
 
-    def draw_rect(self, rect: Rect, color: ColorBGRA) -> None:
+    def draw_rect(self, rect: Rect, color: Color) -> None:
         x0 = clamp(rect.x, 0, self.w)
         x1 = clamp(rect.x + rect.w, 0, self.w)
         y0 = clamp(rect.y, 0, self.h)
@@ -57,10 +62,10 @@ class Image:
         # Drawing rect line by line
         width = x1 - x0
         start = x0 * self._num_comp
-        row = bytes(*color) * width
+        row = bytes(color) * width
         for y in range(y0, y1):
             offset = y * self._stride + start
-            self._data[offset:][:width] = row
+            self._data[offset:][:width * self._num_comp] = row
 
 
     def copy(self, output: Image, src: Rect, dst: Rect) -> None:
@@ -71,19 +76,19 @@ class Image:
                 if sx < 0 or sy < 0 or sx >= self.w or sy >= self.h:
                     continue
 
-                offset = sy * self._stride + xs * self._num_comp
-                b, g, r, a = self._data[offset:][:self._num_comp]
-                if a == 255:
-                    output.draw(dst.x + x, dst.y + y, (b, g, r, a))
+                offset = sy * self._stride + sx * self._num_comp
+                color = self._data[offset:][:self._num_comp]
+                if color[3] == 255:
+                    output.draw(dst.x + x, dst.y + y, color)
 
 
-def Sprite(Image):
+class Sprite(Image):
     def __init__(self, mlx: Mlx, img: Any, w: int, h: int, sheet: SpriteSheet) -> None:
         super().__init__(mlx, img, w, h)
         self._sheet = sheet
 
     @classmethod
-    def open(cls, pathname: str, mlx: Mlx, mlx_instance: Any, sheet: SpriteSheet) -> Image:
+    def load(cls, pathname: str, mlx: Mlx, mlx_instance: Any, sheet: SpriteSheet) -> Sprite:
         _, extension = os.path.splitext(pathname)
         img: Optional[int] = None
         w, h = 0, 0
@@ -100,32 +105,3 @@ def Sprite(Image):
 
     def copy_sprite(self, output: Image, key: Any, dst: Rect) -> None:
         self.copy(output, self._sheet[key], dst)
-
-
-SPRITESHEET: SpriteSheet = {
-    # Intersections
-    frozenset({Direction.N}): (0, 128, 64, 64),
-    frozenset({Direction.E}): (128, 0, 64, 64),
-    frozenset({Direction.N, Direction.E}): (64, 128, 64, 64),
-    frozenset({Direction.S}): (0, 64, 64, 64),
-    frozenset({Direction.N, Direction.S}): (0, 0, 64, 64),
-    frozenset({Direction.E, Direction.S}): (64, 64, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.S}): (192, 64, 64, 64),
-    frozenset({Direction.W}): (192, 0, 64, 64),
-    frozenset({Direction.N, Direction.W}): (128, 128, 64, 64),
-    frozenset({Direction.E, Direction.W}): (64, 0, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.W}): (0, 192, 64, 64),
-    frozenset({Direction.S, Direction.W}): (128, 64, 64, 64),
-    frozenset({Direction.N, Direction.S, Direction.W}): (192, 128, 64, 64),
-    frozenset({Direction.E, Direction.S, Direction.W}): (64, 192, 64, 64),
-    frozenset({Direction.N, Direction.E, Direction.S, Direction.W}): (128, 192, 64, 64),
-
-    # Walls
-    "row": (64, 0, 64, 64),
-    "column": (0, 0, 64, 64),
-
-    # Cells
-    "start": (320, 0, 64, 64),
-    "path": (512, 64, 64, 64),
-    "finish": (512, 0, 64, 64),
-}
